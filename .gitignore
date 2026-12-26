@@ -1,0 +1,23 @@
+# Never commit actual exam or instructor data
+/jobs/
+/input/
+/output/
+/work/
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.heic
+*.dvi
+*.aux
+*.log
+*.synctex*
+*.key
+*.pem
+.env
+.env.*
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
