@@ -1,5 +1,5 @@
 """Offline orchestration for exam answer generation; AI is supplied by the instructor."""
-import argparse, hashlib, json, re, sys
+import argparse, hashlib, json, re, sys, shutil, copy, subprocess
 from pathlib import Path
 from datetime import date
 from app import document, render_pdf, ValidationError
@@ -20,9 +20,11 @@ def check_slug(slug):
 def new_job(root,slug,school,faculty,subject,exam_date):
     slug=check_slug(slug)
     if not school.strip() or not subject.strip():raise HarnessError("大学名と科目は必須です。")
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}",exam_date):raise HarnessError("試験日は YYYY-MM-DD 形式です。")
-    try:date.fromisoformat(exam_date)
-    except ValueError:raise HarnessError("試験日が不正です。")
+    if exam_date=="unknown":exam_date=""
+    else:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}",exam_date):raise HarnessError("試験日は YYYY-MM-DD または unknown です。")
+        try:date.fromisoformat(exam_date)
+        except ValueError:raise HarnessError("試験日が不正です。")
     root.mkdir(parents=True,exist_ok=True)
     if root.is_symlink():raise HarnessError("案件フォルダへのリンクは利用できません。")
     j=root/slug
@@ -73,15 +75,74 @@ def finalize(j,confirmation):
     except ValidationError as e:raise HarnessError(str(e)) from e
     if input_digest(j,payload(j))!=before:raise HarnessError("入力が変更されました。もう一度 draft を実行してください。")
     name="_".join(safe_text_file(p[k]) for k in ("school","faculty","subject") if p[k])
+    rev=revision_count(j)
+    if rev:name+=f"_修正版{rev:02d}"
     out=j/(name+".pdf");write_bytes(out,pdf);write_bytes(j/(name+".tex"),tex.encode("utf-8"))
     return out
+def environment_report():
+    report={"python":f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}","uplatex":bool(shutil.which("uplatex")),"dvipdfmx":bool(shutil.which("dvipdfmx"))}
+    kpse=shutil.which("kpsewhich")
+    report["tex_packages"]={}
+    for package in ("jsarticle.cls","geometry.sty","amsmath.sty","amssymb.sty"):
+        try:report["tex_packages"][package]=bool(kpse and subprocess.run([kpse,package],capture_output=True,timeout=5).returncode==0)
+        except (OSError,subprocess.TimeoutExpired):report["tex_packages"][package]=False
+    report["ready"]=sys.version_info>=(3,9) and report["uplatex"] and report["dvipdfmx"] and all(report["tex_packages"].values())
+    return report
+def revision_count(j):
+    root=j/"revisions"
+    if not root.exists():return 0
+    if root.is_symlink() or not root.is_dir():raise HarnessError("revisions フォルダが不正です。")
+    return max([int(x.name) for x in root.iterdir() if x.is_dir() and x.name.isdigit()]+[0])
+def revise(j,patch):
+    old=read_json(j/"answers.json"); p=payload(j)
+    if not isinstance(old,dict) or not isinstance(old.get("answers"),list):raise HarnessError("解答JSONを確認してください。")
+    if not isinstance(patch,dict) or set(patch)!={"changes"} or not isinstance(patch["changes"],list) or not patch["changes"]:raise HarnessError("修正箇所を changes に指定してください。")
+    candidate=copy.deepcopy(old)
+    seen=set();allowed={"question","answer","explanation","review_note"}
+    for change in patch["changes"]:
+        if not isinstance(change,dict) or not isinstance(change.get("group"),str) or not isinstance(change.get("number"),str):raise HarnessError("大問・小問番号を指定してください。")
+        k=(change["group"],change["number"])
+        if k in seen:raise HarnessError("同じ設問は一度だけ修正してください。")
+        seen.add(k)
+        fields=set(change)-{"group","number"}
+        if not fields or not fields<=allowed or any(not isinstance(change[f],str) for f in fields):raise HarnessError("修正は指定された解答・解説・確認事項等の文字列のみです。")
+        matches=[a for a in candidate["answers"] if isinstance(a,dict) and (a.get("group",""),a.get("number"))==k]
+        if len(matches)!=1:raise HarnessError(f"修正対象を一意に特定できません: {k[0]} {k[1]}")
+        matches[0].update({f:change[f] for f in fields})
+    updated={**p,"answers":candidate["answers"]}
+    before=input_digest(j,p)
+    try:tex=document(updated,approved=False);pdf=render_pdf(tex)
+    except ValidationError as e:raise HarnessError(str(e)) from e
+    if input_digest(j,payload(j))!=before:raise HarnessError("生成中に入力が変わりました。再実行してください。")
+    for name in ("answers.json","draft.pdf","draft.tex","draft-review.json"):
+        if (j/name).is_symlink():raise HarnessError("リンクされたファイルには書き込みません。")
+    root=j/"revisions";root.mkdir(exist_ok=True)
+    snapshot=root/f"{revision_count(j)+1:03d}";snapshot.mkdir()
+    for name in ("answers.json","draft.pdf","draft.tex","draft-review.json"):
+        source=j/name
+        if source.is_file():shutil.copyfile(source,snapshot/name)
+    write_json(snapshot/"patch.json",patch)
+    write_json(j/"answers.json",candidate)
+    out=j/"draft.pdf";write_bytes(out,pdf);write_bytes(j/"draft.tex",tex.encode("utf-8"))
+    write_json(j/"draft-review.json",{"inputs_sha256":input_digest(j,updated),"pdf_sha256":digest_file(out),"status":"awaiting_instructor"})
+    return out
+def finalize_from_chat(j, user_message):
+    # A literal confirmation is a workflow interlock, not cryptographic proof.
+    # The assistant must only supply a confirmation actually received from the instructor.
+    if user_message not in ("確認OK","確認済み"):raise HarnessError("講師から明示的な確認が必要です。")
+    return finalize(j,"確認済み")
 def main():
     parser=argparse.ArgumentParser(description="入試解答作成ハーネス（外部APIなし）")
     sub=parser.add_subparsers(dest="action",required=True)
     n=sub.add_parser("new");n.add_argument("job");n.add_argument("--school",required=True);n.add_argument("--faculty",default="");n.add_argument("--subject",required=True);n.add_argument("--date",required=True)
-    for a in ("draft","final"):
+    sub.add_parser("doctor")
+    for a in ("draft","final","revise"):
         x=sub.add_parser(a);x.add_argument("job")
+        if a=="final":x.add_argument("--chat-approval",choices=["確認OK","確認済み"],help="明示的な講師のチャット承認を受けた場合のみ")
+        if a=="revise":x.add_argument("--patch",default="revision.json",help="案件フォルダ内の修正JSONファイル名")
     args=parser.parse_args()
+    if args.action=="doctor":
+        report=environment_report();print(json.dumps(report,ensure_ascii=False,indent=2));return 0 if report["ready"] else 1
     try:
         slug=check_slug(args.job)
         jobs=ROOT/"jobs"
@@ -91,6 +152,10 @@ def main():
             j=jobs/slug
             if j.is_symlink() or not j.is_dir():raise HarnessError("案件フォルダを確認してください。")
             if args.action=="draft":out=draft(j)
+            elif args.action=="revise":
+                if not re.fullmatch(r"[A-Za-z0-9_-]+\.json",args.patch):raise HarnessError("修正JSONのファイル名を確認してください。")
+                out=revise(j,read_json(j/args.patch))
+            elif args.chat_approval:out=finalize_from_chat(j,args.chat_approval)
             else:
                 if not sys.stdin.isatty():raise HarnessError("確定は講師が対話式ターミナルで実行してください。")
                 print("確認用PDF、原本、全問の解答・途中式を照合しましたか？")
