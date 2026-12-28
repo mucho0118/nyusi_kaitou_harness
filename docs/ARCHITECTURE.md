@@ -13,3 +13,5 @@ URL起動 → AIから逆質問・原本添付 → AIによる環境準備 → J
 - PDF方式の自動選択：既存TeXが利用可能なら latex、なければ既存Chrome/Edge/Chromiumが検出できる場合 browser。どちらも不可なら明示的に停止。ブラウザ方式でOSにソフトを導入したり、外部のHTML/PDF変換サービスを使用したりしない。
 - browser_renderer.py が同じ入力を検証し、同梱の latex2mathml（バージョン・ライセンスは latex2mathml/UPSTREAM.md）で標準数式をMathML化。静的HTMLのCSP、エスケープ、一時プロファイルを利用。日本語フォント・ブラウザのMathML描画品質は実行環境に依存する。長い表示数式は分割し、PDFを目視確認する。
 - harness.py は選択した renderer を draft-review.json に記録する。修正・確定は同一方式を維持し、方式変更には新たな draft と講師の再確認が必要。過去のLaTeX下書きとの互換性あり。
+
+- Windows bootstrap: `run.ps1` は既存Python 3.9+を検出し、なければ公式の組み込み用ZIPを指定SHA-256と照合後、作業フォルダ `.runtime/` にのみ展開する。初回以外は再利用。グローバル設定を変更しない。ランタイムと案件データはGitに含めない。Windows Actionsは標準ホストランナー上で架空データのみを使用し、Python/TeXをPATHから除いた状態で通常の起動経路を検証する。

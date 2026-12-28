@@ -21,11 +21,19 @@ AIが利用できる許可済み環境で必要なリポジトリ取得・無料
 
 ## 初回の準備（AI・管理者向け）
 - AIが利用できる作業環境にこのリポジトリを取得する（clone または公開ZIP）。講師には原則Git操作を依頼しない。
-- Python 3.9以上を実行できるAI環境。**講師PCへのLaTeX・Git・追加ソフトの導入は原則不要。**
+- Python 3.9以上を実行できるAI環境。**WindowsでPythonがない場合は、AIが `run.ps1` を使い公式の組み込み用Pythonを作業用フォルダに自動準備します。管理者権限・システムのPATH変更・pipは不要です。** Pythonが既にあればそのまま利用します。
 - PDF生成は自動選択：upLaTeX/dvipdfmx・必要パッケージが既にあれば従来のLaTeX方式、なければ既存のChrome/Edge/ChromiumでHTML＋MathMLをPDF化。数式変換ライブラリは同梱（インターネット・pip・npm・CDN不要）。ブラウザ方式は日本語/数式フォントとブラウザの実行権限が必要。新規インストールを講師に要求しない。
-- AIの実行環境にPythonとどちらのPDF手段もなければ、実ファイル生成できるモードへ切り替える。PDFが生成できたと偽らない。
+- Windows以外でPythonがない場合、またはWindowsで公式ZIPの取得・実行が組織の規則により許可されない場合は、PythonとPDF生成手段が使える許可済みAI環境へ切り替える。権限の迂回・無断インストールはしない。PDFが生成できたと偽らない。
 - 利用を許可されたAI・アカウントを開く。APIキーや従量課金モードではなく、利用可能な既存プラン・無料枠で使う。新しい有料契約はしない。
-- 環境確認：`python3 harness.py doctor`（必要条件と renderer を表示。ブラウザ起動・フォントの可否は架空例題のPDF生成で確認する）。テスト：`python3 -m unittest -v`（Windowsでは `python` に読み替え）。
+- 環境確認：`python3 harness.py doctor`（必要条件と renderer を表示。ブラウザ起動・フォントの可否は架空例題のPDF生成で確認する）。テスト：`python3 -m unittest -v`（Windowsでは下記 `run.ps1` を使用）。
+
+## Windowsの初回セットアップ（AIが実行）
+講師PCにPythonがなくても、PowerShellで `& .\run.ps1 doctor` を実行すれば、公式Python 3.15.3の組み込み用ZIPを `.runtime/` にダウンロードしてSHA-256を照合し、プロジェクト内だけに展開します（初回約13MB、以後再利用）。既存のPython 3.9以上を検出した場合はダウンロードしません。AIが実行環境と組織の許可を確認してから実行してください。PowerShellの実行ポリシーやセキュリティソフトを変更しないこと。
+
+Windowsでは下記の `python3 harness.py` をすべて `& .\run.ps1` に置き換えます。例：`& .\run.ps1 doctor`、`& .\run.ps1 draft demo`、`& .\run.ps1 revise demo`、`& .\run.ps1 final demo --chat-approval "確認OK"`。テストは `& .\run.ps1 --test`。ブラウザ用補助UIを開く管理者コマンドは `& .\run.ps1 --app`。
+
+- 公式配布元・照合値：[Python 3.15.3](https://www.python.org/downloads/release/python-3153/)。AMD64・ARM64・x86の公式ZIPに対応（動作検証結果はCI参照）。
+- [Windows自動テスト](https://github.com/mucho0118/nyusi_kaitou_harness/actions/workflows/windows.yml) は架空データのみで、Python/TeXがPATHにない状態からセットアップ・PDF作成・修正・承認を試します。講師PCでのアプリ制限、フォント、AIアカウントの実行機能は別途確認が必要です。
 
 ## 管理者・AI向けの手動コマンド参考
 1. 案件を作成する（例は架空）。
@@ -66,7 +74,7 @@ examples/answers.json を jobs/demo/answers.json にコピーし、`python3 harn
 修正や確認のルールは両方式共通。方式を変更する場合は新しい確認用PDFを生成し、改めて講師の承認を受けます。
 
 ## 管理者へ
-Gitにはコードと共通ルールだけを入れる。本リポジトリはPublic（誰でも閲覧可能）なので個別案件データは一切入れない。jobs/ は .gitignore で除外。講師が持つ用紙や出力物をリポジトリにアップロードしない。実用化前に過去問1セットで正答率・確認時間を測定し、Windowsの動作を検証する。商用・業務利用と資料の外部AI送信は所属組織と利用規約の許可を確認する。
+Gitにはコードと共通ルールだけを入れる。本リポジトリはPublic（誰でも閲覧可能）なので個別案件データは一切入れない。jobs/ は .gitignore で除外。講師が持つ用紙や出力物をリポジトリにアップロードしない。実用化前に許可済みの問題1セットで正答率・確認時間を測定し、各講師のPC/AI環境で試す。商用・業務利用と資料の外部AI送信は所属組織と利用規約の許可を確認する。
 
 ## 参考：公式のエージェント説明
 - Codex AGENTS.md: https://developers.openai.com/cookbook/examples/codex/codex_prompting_guide

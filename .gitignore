@@ -21,3 +21,6 @@ __pycache__/
 *.py[cod]
 .venv/
 .DS_Store
+
+# Windows embedded Python; never commit downloaded executables
+/.runtime/

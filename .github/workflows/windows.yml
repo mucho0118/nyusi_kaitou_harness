@@ -1,0 +1,63 @@
+name: Windows PDF and Python bootstrap
+on:
+  push:
+    branches:
+      - main
+      - ci/windows-bootstrap-20261228
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test no-Python setup and full workflow (synthetic data only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Standard runners ship Python. Remove it and TeX from PATH so the
+          # normal launcher must genuinely download its isolated interpreter.
+          $originalPath = $env:Path
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          if (Get-Command python.exe,python3.exe -CommandType Application -ErrorAction SilentlyContinue) { throw 'Python still on restricted PATH' }
+          if (Test-Path .runtime) { throw 'Expected a fresh checkout without portable runtime' }
+          $doctor = & .\run.ps1 doctor
+          if ($LASTEXITCODE -ne 0) { throw 'Bootstrap/doctor failed' }
+          $doctor | Out-Host
+          $report = ($doctor -join [Environment]::NewLine) | ConvertFrom-Json
+          if (-not $report.ready -or $report.renderer -ne 'browser' -or $report.uplatex -or $report.dvipdfmx) { throw 'Expected ready browser-only environment' }
+          $portable = @(Get-ChildItem -LiteralPath .runtime -Directory -Filter 'python-*')
+          if ($portable.Count -ne 1 -or -not (Test-Path (Join-Path $portable[0].FullName 'python.exe'))) { throw 'Portable runtime missing' }
+          # Second invocation must reuse the same runtime.
+          & .\run.ps1 doctor
+          if ($LASTEXITCODE -ne 0) { throw 'Cached runtime doctor failed' }
+          & .\run.ps1 --test
+          if ($LASTEXITCODE -ne 0) { throw 'Unit and browser integration tests failed' }
+          & .\run.ps1 new windows-smoke --school "架空大学" --faculty "理学部" --subject "数学" --date unknown
+          if ($LASTEXITCODE -ne 0) { throw 'new failed' }
+          Copy-Item -LiteralPath examples/answers.json -Destination jobs/windows-smoke/answers.json
+          & .\run.ps1 draft windows-smoke
+          if ($LASTEXITCODE -ne 0) { throw 'draft failed' }
+          $draft = [IO.File]::ReadAllBytes((Resolve-Path jobs/windows-smoke/draft.pdf))
+          if ($draft.Length -lt 2000 -or [Text.Encoding]::ASCII.GetString($draft,0,5) -ne '%PDF-') { throw 'Draft is not a real PDF' }
+          $original = Get-Content jobs/windows-smoke/answers.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          $patch = @{changes=@(@{group=$original.answers[0].group;number=$original.answers[0].number;explanation='$2x=4$ の両辺を2で割る。'})}
+          [IO.File]::WriteAllText((Join-Path (Get-Location) 'jobs/windows-smoke/revision.json'),($patch | ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
+          & .\run.ps1 revise windows-smoke
+          if ($LASTEXITCODE -ne 0) { throw 'revise failed' }
+          $updated = Get-Content jobs/windows-smoke/answers.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          if (($original.answers[1] | ConvertTo-Json -Compress) -ne ($updated.answers[1] | ConvertTo-Json -Compress)) { throw 'Unrelated answer changed' }
+          if (-not (Test-Path jobs/windows-smoke/revisions/001/draft.pdf)) { throw 'Revision history missing' }
+          & .\run.ps1 final windows-smoke --chat-approval "確認OK"
+          if ($LASTEXITCODE -ne 0) { throw 'final failed' }
+          $final = @(Get-ChildItem -LiteralPath jobs/windows-smoke -Filter '*_修正版01.pdf')
+          if ($final.Count -ne 1) { throw 'Expected exactly one final PDF with Japanese filename' }
+          $bytes = [IO.File]::ReadAllBytes($final[0].FullName)
+          if ($bytes.Length -lt 2000 -or [Text.Encoding]::ASCII.GetString($bytes,0,5) -ne '%PDF-') { throw 'Final is not a real PDF' }
+          Write-Host 'Windows smoke passed: portable Python, browser-only PDF, Japanese names, target-only revision and final.'
+          $env:Path = $originalPath
