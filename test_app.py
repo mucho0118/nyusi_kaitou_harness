@@ -1,5 +1,5 @@
 import unittest
-from app import document, render_pdf, parse_solution, ValidationError
+from app import tex_ready, document, render_pdf, parse_solution, ValidationError
 class Tests(unittest.TestCase):
     def fixture(self):
         return {"school":"例題高校","subject":"数学","answers":[{"number":"1","answer":"$x=2$","explanation":"$2x=4$ より $x=2$。","review_note":""}]}
@@ -24,6 +24,7 @@ class Tests(unittest.TestCase):
     def test_unresolved_flag_blocks_approval(self):
         p=self.fixture();p["answers"][0]["review_note"]="図が不鮮明"
         with self.assertRaises(ValidationError): document(p,approved=True)
+    @unittest.skipUnless(tex_ready(), "既存LaTeXがないためTeX固有のテストをスキップ")
     def test_pdf_is_real(self):
         pdf = render_pdf(document(self.fixture(),approved=True))
         self.assertTrue(pdf.startswith(b"%PDF-"))

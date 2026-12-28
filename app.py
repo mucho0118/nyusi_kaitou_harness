@@ -114,6 +114,31 @@ def render_pdf(tex):
         pdf=Path(d,"answer.pdf")
         if p.returncode or not pdf.exists(): raise ValidationError("PDF生成に失敗しました。数式の括弧・命令を確認してください。")
         return pdf.read_bytes()
+# Common renderer selection: preserve LaTeX when available, otherwise use offline MathML + browser.
+from browser_renderer import document_html, find_browser, render_html_pdf
+def tex_status():
+    kpse=shutil.which("kpsewhich")
+    report={}
+    for package in ("jsarticle.cls","geometry.sty","amsmath.sty","amssymb.sty"):
+        try:report[package]=bool(kpse and subprocess.run([kpse,package],capture_output=True,timeout=5).returncode==0)
+        except (OSError,subprocess.TimeoutExpired):report[package]=False
+    return report
+def tex_ready():
+    return bool(shutil.which("uplatex") and shutil.which("dvipdfmx") and all(tex_status().values()))
+def choose_renderer():
+    if tex_ready():return "latex"
+    if find_browser():return "browser"
+    return None
+def render_answer(payload, approved=False, renderer=None):
+    renderer=renderer or choose_renderer()
+    if renderer=="latex":
+        source=document(payload,approved)
+        return render_pdf(source),source,"tex","latex"
+    if renderer=="browser":
+        source=document_html(payload,approved)
+        return render_html_pdf(source),source,"html","browser"
+    raise ValidationError("PDF生成環境がありません。LaTeXまたは既存のChrome/Edge/Chromiumが必要です。")
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def valid_host(self):
@@ -140,7 +165,7 @@ class Handler(BaseHTTPRequestHandler):
             if approved and (not isinstance(payload,dict) or payload.get("approved") is not True):raise ValidationError("講師による確認が必要です。")
             tex=document(payload,approved)
             if self.path=="/tex":self.send_bytes(tex.encode(),"application/x-tex",filename="answer.tex")
-            else:self.send_bytes(render_pdf(tex),"application/pdf",filename="answer.pdf")
+            else:self.send_bytes(render_answer(payload,approved)[0],"application/pdf",filename="answer.pdf")
         except (ValidationError,ValueError,TypeError) as e:
             self.send_bytes(str(e).encode("utf-8"),"text/plain; charset=utf-8",400)
 if __name__=="__main__":

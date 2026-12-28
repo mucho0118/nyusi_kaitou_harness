@@ -1,5 +1,5 @@
 import unittest
-from app import document, render_pdf, ValidationError
+from app import tex_ready, document, render_pdf, ValidationError
 class LayoutTests(unittest.TestCase):
     def fixture(self):
         return {"school":"架空大学","faculty":"理学部","subject":"数学","exam_date":"2026-02-15","mode":"detailed","answers":[
@@ -31,6 +31,7 @@ class LayoutTests(unittest.TestCase):
     def test_same_group_duplicate_rejected(self):
         p=self.fixture();p["answers"][1]["group"]="I. 微分"
         with self.assertRaises(ValidationError):document(p,True)
+    @unittest.skipUnless(tex_ready(), "既存LaTeXがないためTeX固有のテストをスキップ")
     def test_render_both_modes(self):
         p=self.fixture()
         for mode in ("answers","detailed"):
@@ -41,6 +42,7 @@ class LayoutTests(unittest.TestCase):
         out=document(p,True)
         self.assertIn("解答・解説",out); self.assertIn("公式を使う。",out)
         self.assertNotIn("微分せよ。",out)
+    @unittest.skipUnless(tex_ready(), "既存LaTeXがないためTeX固有のテストをスキップ")
     def test_standard_math_and_physics_symbols(self):
         p=self.fixture();p["answers"]=p["answers"][:1]
         p["answers"][0]["answer"]=r"$\Re(z)=x,\;\varepsilon_0,\;\left\{x\right\}$"

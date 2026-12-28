@@ -2,7 +2,8 @@
 import argparse, hashlib, json, re, sys, shutil, copy, subprocess
 from pathlib import Path
 from datetime import date
-from app import document, render_pdf, ValidationError
+import app
+from app import ValidationError
 
 ROOT=Path(__file__).resolve().parent
 class HarnessError(ValueError):pass
@@ -57,13 +58,15 @@ def safe_text_file(s):
 def write_bytes(path, data):
     if path.is_symlink():raise HarnessError("リンクされたファイルには書き込みません。")
     path.write_bytes(data)
-def draft(j):
+def draft(j,renderer=None):
     p=payload(j); before=input_digest(j,p)
-    tex=document(p,approved=False); pdf=render_pdf(tex)
+    pdf,source,ext,engine=app.render_answer(p,approved=False,renderer=renderer)
     if input_digest(j,payload(j))!=before:raise HarnessError("生成中に入力が変わりました。もう一度実行してください。")
     out=j/"draft.pdf";write_bytes(out,pdf)
-    write_bytes(j/"draft.tex",tex.encode("utf-8"))
-    write_json(j/"draft-review.json",{"inputs_sha256":before,"pdf_sha256":digest_file(out),"status":"awaiting_instructor"})
+    write_bytes(j/("draft."+ext),source.encode("utf-8"))
+    other=j/("draft.html" if ext=="tex" else "draft.tex")
+    if other.is_file() and not other.is_symlink():other.unlink()
+    write_json(j/"draft-review.json",{"inputs_sha256":before,"pdf_sha256":digest_file(out),"status":"awaiting_instructor","renderer":engine})
     return out
 def finalize(j,confirmation):
     if confirmation!="確認済み":raise HarnessError("講師の確認が必要です。")
@@ -71,22 +74,20 @@ def finalize(j,confirmation):
     before=input_digest(j,p)
     if not isinstance(record,dict) or record.get("inputs_sha256")!=before or record.get("pdf_sha256")!=digest_file(j/"draft.pdf"):raise HarnessError("入力または確認用PDFが変更されました。もう一度 draft を実行してください。")
     if any(not isinstance(a,dict) or not isinstance(a.get("explanation"),str) or not a["explanation"].strip() for a in p["answers"]):raise HarnessError("解説・途中式が未入力の設問があります。")
-    try:tex=document(p,approved=True);pdf=render_pdf(tex)
+    try:pdf,source,ext,engine=app.render_answer(p,approved=True,renderer=record.get("renderer","latex"))
     except ValidationError as e:raise HarnessError(str(e)) from e
     if input_digest(j,payload(j))!=before:raise HarnessError("入力が変更されました。もう一度 draft を実行してください。")
     name="_".join(safe_text_file(p[k]) for k in ("school","faculty","subject") if p[k])
     rev=revision_count(j)
     if rev:name+=f"_修正版{rev:02d}"
-    out=j/(name+".pdf");write_bytes(out,pdf);write_bytes(j/(name+".tex"),tex.encode("utf-8"))
+    out=j/(name+".pdf");write_bytes(out,pdf);write_bytes(j/(name+"."+ext),source.encode("utf-8"))
     return out
 def environment_report():
     report={"python":f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}","uplatex":bool(shutil.which("uplatex")),"dvipdfmx":bool(shutil.which("dvipdfmx"))}
-    kpse=shutil.which("kpsewhich")
-    report["tex_packages"]={}
-    for package in ("jsarticle.cls","geometry.sty","amsmath.sty","amssymb.sty"):
-        try:report["tex_packages"][package]=bool(kpse and subprocess.run([kpse,package],capture_output=True,timeout=5).returncode==0)
-        except (OSError,subprocess.TimeoutExpired):report["tex_packages"][package]=False
-    report["ready"]=sys.version_info>=(3,9) and report["uplatex"] and report["dvipdfmx"] and all(report["tex_packages"].values())
+    report["tex_packages"]=app.tex_status()
+    report["browser_available"]=bool(app.find_browser())
+    report["renderer"]=app.choose_renderer()
+    report["ready"]=sys.version_info>=(3,9) and report["renderer"] is not None
     return report
 def revision_count(j):
     root=j/"revisions"
@@ -111,20 +112,24 @@ def revise(j,patch):
         matches[0].update({f:change[f] for f in fields})
     updated={**p,"answers":candidate["answers"]}
     before=input_digest(j,p)
-    try:tex=document(updated,approved=False);pdf=render_pdf(tex)
+    record=read_json(j/"draft-review.json") if (j/"draft-review.json").is_file() else {}
+    if not isinstance(record,dict):raise HarnessError("確認用PDFの記録を確認してください。")
+    try:pdf,source,ext,engine=app.render_answer(updated,approved=False,renderer=record.get("renderer"))
     except ValidationError as e:raise HarnessError(str(e)) from e
     if input_digest(j,payload(j))!=before:raise HarnessError("生成中に入力が変わりました。再実行してください。")
-    for name in ("answers.json","draft.pdf","draft.tex","draft-review.json"):
+    for name in ("answers.json","draft.pdf","draft.tex","draft.html","draft-review.json"):
         if (j/name).is_symlink():raise HarnessError("リンクされたファイルには書き込みません。")
     root=j/"revisions";root.mkdir(exist_ok=True)
     snapshot=root/f"{revision_count(j)+1:03d}";snapshot.mkdir()
-    for name in ("answers.json","draft.pdf","draft.tex","draft-review.json"):
-        source=j/name
-        if source.is_file():shutil.copyfile(source,snapshot/name)
+    for name in ("answers.json","draft.pdf","draft.tex","draft.html","draft-review.json"):
+        old_file=j/name
+        if old_file.is_file():shutil.copyfile(old_file,snapshot/name)
     write_json(snapshot/"patch.json",patch)
     write_json(j/"answers.json",candidate)
-    out=j/"draft.pdf";write_bytes(out,pdf);write_bytes(j/"draft.tex",tex.encode("utf-8"))
-    write_json(j/"draft-review.json",{"inputs_sha256":input_digest(j,updated),"pdf_sha256":digest_file(out),"status":"awaiting_instructor"})
+    out=j/"draft.pdf";write_bytes(out,pdf);write_bytes(j/("draft."+ext),source.encode("utf-8"))
+    other=j/("draft.html" if ext=="tex" else "draft.tex")
+    if other.is_file() and not other.is_symlink():other.unlink()
+    write_json(j/"draft-review.json",{"inputs_sha256":input_digest(j,updated),"pdf_sha256":digest_file(out),"status":"awaiting_instructor","renderer":engine})
     return out
 def finalize_from_chat(j, user_message):
     # A literal confirmation is a workflow interlock, not cryptographic proof.
@@ -138,6 +143,7 @@ def main():
     sub.add_parser("doctor")
     for a in ("draft","final","revise"):
         x=sub.add_parser(a);x.add_argument("job")
+        if a=="draft":x.add_argument("--renderer",choices=["latex","browser"],help="指定なしの場合は環境から自動選択")
         if a=="final":x.add_argument("--chat-approval",choices=["確認OK","確認済み"],help="明示的な講師のチャット承認を受けた場合のみ")
         if a=="revise":x.add_argument("--patch",default="revision.json",help="案件フォルダ内の修正JSONファイル名")
     args=parser.parse_args()
@@ -151,7 +157,7 @@ def main():
         else:
             j=jobs/slug
             if j.is_symlink() or not j.is_dir():raise HarnessError("案件フォルダを確認してください。")
-            if args.action=="draft":out=draft(j)
+            if args.action=="draft":out=draft(j,args.renderer)
             elif args.action=="revise":
                 if not re.fullmatch(r"[A-Za-z0-9_-]+\.json",args.patch):raise HarnessError("修正JSONのファイル名を確認してください。")
                 out=revise(j,read_json(j/args.patch))
