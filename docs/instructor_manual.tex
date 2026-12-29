@@ -1,0 +1,114 @@
+% Compile twice using LuaLaTeX (TeX Live with HaranoAji and LuaTeX-ja).
+% lualatex -interaction=nonstopmode -halt-on-error instructor_manual.tex
+\documentclass[a4paper,12pt]{ltjsarticle}
+\usepackage[top=18mm,bottom=19mm,left=18mm,right=18mm,headheight=14pt,footskip=9mm]{geometry}
+\usepackage{xcolor}
+\usepackage{luatexja-fontspec}
+\setmainjfont[BoldFont=HaranoAjiGothic-Bold.otf]{HaranoAjiGothic-Regular.otf}
+\setsansjfont[BoldFont=HaranoAjiGothic-Bold.otf]{HaranoAjiGothic-Regular.otf}
+\setsansfont[BoldFont=lmsans10-bold.otf]{lmsans10-regular.otf}
+\usepackage{amsmath,amssymb}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,urlcolor=teal,linkcolor=teal,unicode]{hyperref}
+
+
+\definecolor{navy}{HTML}{12374C}
+\definecolor{teal}{HTML}{147C83}
+\definecolor{pale}{HTML}{EDF5F6}
+\definecolor{teacher}{HTML}{EDF6F1}
+\definecolor{ink}{HTML}{263A46}
+\definecolor{muted}{HTML}{657681}
+\definecolor{soft}{HTML}{D6E4E7}
+\definecolor{amber}{HTML}{996316}
+\definecolor{warn}{HTML}{FFF6E5}
+
+\renewcommand{\familydefault}{\sfdefault}
+\renewcommand{\kanjifamilydefault}{\gtdefault}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\fboxsep}{6pt}
+\setlength{\emergencystretch}{2em}
+\color{ink}
+\urlstyle{same}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\fancyfoot[L]{\footnotesize\color{muted} スクールTOMAS｜入試解答作成 AI利用マニュアル}
+\fancyfoot[R]{\footnotesize\color{muted}\thepage\ / 2}
+\newcommand{\topline}{\noindent\textcolor{teal}{\rule{.27\textwidth}{2.5mm}}\textcolor{navy}{\rule{.73\textwidth}{2.5mm}}\par\vspace{3mm}}
+\newcommand{\step}[2]{\par\vspace{2mm}\noindent\colorbox{teal}{\makebox[5mm][c]{\color{white}\bfseries #1}}\hspace{2.7mm}{\large\bfseries\color{navy}#2}\par\vspace{1mm}}
+\newcommand{\panel}[2]{\par\noindent\colorbox{#1}{\parbox{\dimexpr\textwidth-2\fboxsep\relax}{#2}}\par\vspace{1mm}}
+\newcommand{\speaker}[1]{{\small\bfseries\color{teal}#1}\par\vspace{.5mm}}
+\newcommand{\subhead}[1]{\vspace{1.7mm}{\large\bfseries\color{navy}#1}\par\vspace{.6mm}}
+
+\begin{document}
+\topline
+{\small\bfseries\color{teal} スクールTOMAS　講師向け}\hfill{\small\color{muted}2026年12月28日}\par
+\vspace{4mm}
+{\Huge\bfseries\color{navy} 入試解答作成 AI利用マニュアル}\par
+\vspace{2mm}
+{\color{muted}問題写真・PDFから、解答・解説・途中式を含むPDFを作成する手順。}\par
+\vspace{2mm}
+\panel{warn}{\textcolor{amber}{\bfseries 利用前の注意}\quad
+入試終了後、教室の責任者が外部AIへの送信を許可した問題だけを使用し、氏名・受験番号等の個人情報を除いてから添付してください。}
+
+\step{1}{AIにURLを貼り付ける}
+利用を許可されたAIで新しい会話を開始し、以下のURLをコピーして送信します。
+\panel{pale}{\speaker{送信するURL}
+\small\url{https://github.com/mucho0118/nyusi_kaitou_harness}}
+\small URLだけで開始されない場合は、「このリポジトリの手順で入試解答を作成してください」と追記します。URL閲覧・画像認識・ファイル生成・コード実行ができるAIを利用してください。\normalsize
+
+\step{2}{AIからの質問に回答し、問題を添付する}
+\panel{pale}{\speaker{AIからの質問（例）}
+大学名、学部名、科目、試験日、問題の写真またはPDF（全ページ）を送ってください。}
+\panel{teacher}{\speaker{講師の回答（架空の例）}
+大学名：架空大学\hfill 学部名：理学部\hspace{15mm}\par
+科目：数学\hfill 試験日：不明\hspace{15mm}\par
+添付：問題の写真2枚（全2ページ）}
+\small 学部がない場合は「なし」、試験日が不明な場合は「不明」と回答します。画像はページ順に添付し、読めない箇所や不足ページがないか確認してください。\normalsize
+
+\step{3}{確認用PDFを受け取る}
+AIが問題を解き、解答・解説・途中式をまとめた確認用PDFを作成します。PDFをダウンロードして開いてください。最初のPDFには「未確認・提出不可（確認用）」と記載されます。
+\par\vspace{2mm}
+\textcolor{amber}{\bfseries この時点では学校に提出しないでください。}
+\hfill{\small\color{muted}確認・修正の手順は次ページ}
+
+\newpage
+\topline
+{\small\bfseries\color{teal} スクールTOMAS　講師向け}\par
+\vspace{2mm}
+{\huge\bfseries\color{navy} 確認・修正・提出の手順}\par
+\vspace{2mm}
+
+\step{4}{原本と確認用PDFを照合する}
+AIの解答には誤答・読み取り漏れの可能性があります。次の項目を確認してください。
+\begin{itemize}[label=$\square$,leftmargin=6.5mm,itemsep=2.5pt,topsep=2pt]
+\item 大学名・学部・科目・試験日が正しく、不明な日付を推測していない。
+\item 原本の全ページ・大問・小問について、解答や設問番号の漏れがない。
+\item 解答・符号・条件・単位・選択肢が原本と一致し、必要に応じて再計算した。
+\item 解説・途中式が十分で、日本語・数式の文字化けやはみ出しがない。
+\item 要確認事項がすべて解消し、提出用PDFに問題文・個人情報が含まれていない。
+\end{itemize}
+
+\step{5}{間違いがあれば同じ会話で修正を依頼する}
+\panel{teacher}{\speaker{修正依頼の例}
+大問IIの(2)の符号が違います。途中式から確認して修正してください。}
+AIから新しい確認用PDFを受け取り、変更された箇所と他の設問を確認します。必要であれば再度修正を依頼します。
+
+\step{6}{最新のPDFを確認後、確定する}
+すべての確認が完了したら、AIに次の文言を送信します。
+\panel{teacher}{\speaker{送信する文言}
+{\Large\bfseries\color{navy}確認OK}}
+確定PDFを開き、内容とファイル名を確認してから、従来の提出方法で講師本人が学校へ送信します。修正後は新しい確認用PDFを確認し、改めて「確認OK」を送信してください。\par ファイル名の例：架空大学\_理学部\_数学.pdf
+
+\subhead{困ったとき}
+\begin{itemize}[leftmargin=5.5mm,itemsep=1pt,topsep=1pt]
+\item URLが読めない、PDFが生成されない：責任者が許可した別の実行可能なAI環境で試すか、責任者に相談する。
+\item 問題が読めない、ページが不足：写真を撮り直し、必要なページを追加する。
+\item 画像の添付上限に達した：ページ順を維持して分けて送る。勝手に推測させない。
+\end{itemize}
+\vfill
+{\small\color{muted}問い合わせ先：所属教室の責任者・担当社員}
+\end{document}

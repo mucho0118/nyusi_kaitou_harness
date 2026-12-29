@@ -2,6 +2,8 @@
 
 **講師はこのリポジトリのURLをAIに送るだけ。Git・Python・LaTeXの操作は原則AIが担当します。**
 
+**[講師向け操作マニュアル（PDF・全2ページ）](docs/instructor_manual.pdf)** ｜ [LaTeXソース](docs/instructor_manual.tex)
+
 ## 講師の使い方（3ステップ）
 
 1. [このリポジトリのURL](https://github.com/mucho0118/nyusi_kaitou_harness) を普段使っているAIに貼り付ける。
